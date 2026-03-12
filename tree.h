@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "stack.h"
+#include <stdio.h>
+#include "stack_int.h"
 
 #ifdef _WIN32
     #define strtok_universal strtok_s
@@ -41,13 +43,14 @@ typedef enum {
     TreeStatus destroy_tree_##postfix(Tree_##postfix tree); \
     TreeStatus _expand_tree_children_##postfix(Tree_##postfix tree, size_t new_cap); \
     TreeStatus resize_tree_children_##postfix(Tree_##postfix tree, size_t new_num); \
-    TreeStatus push_child_tree_##postfix(Tree_##postfix tree, Tree_##postfix child); \
+    TreeStatus push_child_tree_##postfix(Tree_##postfix* tree, Tree_##postfix child); \
     TreeStatus remove_tree_by_path_##postfix(Tree_##postfix tree, const char* path); \
     TreeStatus get_tree_by_path_##postfix(Tree_##postfix tree, const char* path, Tree_##postfix* output); \
     TreeStatus get_child_by_index_##postfix(Tree_##postfix tree, size_t index, Tree_##postfix* output); \
+    void print_tree_##postfix(Tree_##postfix tree, void (*print_func)(const char* name, T data));
 
 #define IMPLEMENT_TREE(postfix, T) \
-    IMPLEMENT_STACK(tree_##postfix, Tree_##postfix);\
+    IMPLEMENT_STACK(tree_##postfix, Tree_##postfix); \
     Tree_##postfix init_tree_##postfix(const char* name, T data, size_t cap_children) { \
         if (cap_children == 0) cap_children = 2;\
         Tree_##postfix tree = malloc(sizeof(Node_##postfix)); \
@@ -80,7 +83,9 @@ typedef enum {
             return TREE_ALLOC_FAILED; \
         } \
         Tree_##postfix cur_tree; \
-        while (!is_empty_stack_tree_##postfix(stack)) { \
+        bool empty; \
+        is_empty_stack_tree_##postfix(stack, &empty);\
+        while (!empty) { \
             StackStatus pop_status = pop_stack_tree_##postfix(stack, &cur_tree); \
             if (pop_status != STACK_OK) break; \
             for (size_t i = 0; i < cur_tree->num_children; i++) { \
@@ -94,6 +99,7 @@ typedef enum {
             free(cur_tree->children); \
             free(cur_tree->name); \
             free(cur_tree); \
+            is_empty_stack_tree_##postfix(stack, &empty); \
         } \
         destroy_stack_tree_##postfix(stack); \
         return TREE_OK; \
@@ -119,19 +125,23 @@ typedef enum {
         return TREE_OK; \
     } \
     \
-    TreeStatus push_child_tree_##postfix(Tree_##postfix tree, Tree_##postfix child) { \
+    TreeStatus push_child_tree_##postfix(Tree_##postfix* tree, Tree_##postfix child) { \
         if (tree == NULL || child == NULL) return TREE_NULL; \
         if (strchr(child->name, '/') != NULL) return TREE_INVALID_NAME; \
-        size_t num = tree->num_children; \
+        if (*tree == NULL) { \
+            *tree = child; \
+            return TREE_OK; \
+        } \
+        size_t num = (*tree)->num_children; \
         for (size_t i = 0; i < num; i++) { \
-            Tree_##postfix cur_child = tree->children[i]; \
+            Tree_##postfix cur_child = (*tree)->children[i]; \
             if (strcmp(child->name, cur_child->name) == 0) return TREE_CHILD_EXISTS; \
         } \
-        if (num >= tree->cap_children) { \
-            TreeStatus res_e = _expand_tree_children_##postfix(tree, num * 2); \
+        if (num >= (*tree)->cap_children) { \
+            TreeStatus res_e = _expand_tree_children_##postfix((*tree), num * 2); \
             if (res_e != TREE_OK) return res_e; \
         } \
-        tree->children[tree->num_children++] = child; \
+        (*tree)->children[(*tree)->num_children++] = child; \
         return TREE_OK; \
     } \
     \
@@ -148,7 +158,6 @@ typedef enum {
         char* last_token = NULL; \
         while (token != NULL) { \
             last_token = token; \
-            token = strtok_universal(NULL, "/", &ctx); \
             if (token != NULL) { \
                 parent = current; \
                 bool found = false; \
@@ -166,6 +175,7 @@ typedef enum {
                     return TREE_INVALID_PATH; \
                 } \
             } \
+        token = strtok_universal(NULL, "/", &ctx); \
         } \
         \
         if (parent == NULL) { \
@@ -195,6 +205,10 @@ typedef enum {
         char* ctx; \
         Tree_##postfix cur_tree = tree; \
         char* token = strtok_universal(path_copy, "/", &ctx); \
+        if (strcmp(token, cur_tree->name) == 0) { \
+            *output = cur_tree; \
+            return TREE_OK; \
+        } \
         while(token != NULL) { \
             bool found = false; \
             for (size_t i = 0; i < cur_tree -> num_children; i++) { \
@@ -218,6 +232,42 @@ typedef enum {
         if (tree -> num_children <= index) return TREE_INVALID_PATH; \
         *output = tree->children[index]; \
         return TREE_OK; \
+    } \
+    \
+    void print_tree_##postfix(Tree_##postfix tree, void (*print_func)(const char* name, T data)) { \
+        if (tree == NULL) { \
+            printf("The fastest segfault"); \
+            return; \
+        } \
+        Stack_tree_##postfix* node_stack = init_stack_tree_##postfix(8); \
+        Stack_int* depth_stack = init_stack_int(8); \
+        \
+        push_stack_tree_##postfix(node_stack, tree); \
+        push_stack_int(depth_stack, 0); \
+        \
+        Tree_##postfix current; \
+        int depth; \
+        \
+        bool empty = false; \
+        is_empty_stack_tree_##postfix(node_stack, &empty); \
+        while (!empty) { \
+            pop_stack_tree_##postfix(node_stack, &current); \
+            pop_stack_int(depth_stack, &depth); \
+            \
+            for (int i = 1; i < depth; i++) { \
+                printf("|  "); \
+            } \
+            if (depth > 0) printf("|- "); \
+            print_func(current->name, current->data); \
+            printf("\n"); \
+            for(int i = 0; i < current->num_children; i++) { \
+                push_stack_tree_##postfix(node_stack, current->children[i]); \
+                push_stack_int(depth_stack, depth + 1); \
+            } \
+            is_empty_stack_tree_##postfix(node_stack, &empty); \
+        } \
+        destroy_stack_tree_##postfix(node_stack); \
+        destroy_stack_int(depth_stack); \
     }
 
 #endif //TREE_H
