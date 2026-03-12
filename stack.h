@@ -6,7 +6,7 @@
 #define STACK_H
 
 typedef enum {
-    STACK_OK = 0,
+    STACK_OK,
     STACK_EMPTY,
     STACK_OVERFLOW,
     STACK_NULL
@@ -36,7 +36,7 @@ typedef enum {
 
 #define IMPLEMENT_STACK(postfix, T) \
     Stack_##postfix* init_stack_##postfix (size_t capacity) { \
-        if (capacity == 0) capacity = 8; \
+        if (capacity == 0) capacity = 1; \
         Stack_##postfix* stack = (Stack_##postfix*) malloc(sizeof(Stack_##postfix)); \
         if (stack == NULL) return NULL; \
         stack->data = (T*) malloc(sizeof(T) * capacity); \
