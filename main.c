@@ -21,7 +21,12 @@ int count_leaves(Tree_double tree) {
             count++;
         } else {
             for (size_t i = 0; i < node->num_children; i++) {
-                push_stack_tree_double(stack, node->children[i]);
+                Tree_double child;
+                if (get_child_by_index_double(node, i, &child) != TREE_OK) {
+                    destroy_stack_tree_double(stack);
+                    return -1;
+                }
+                push_stack_tree_double(stack, child);
             }
         }
 
